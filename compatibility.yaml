@@ -21,7 +21,7 @@ images:
   - gotenberg/gotenberg:8-chromium
   - docker.io/curlimages/curl:8.23.0
 licensing:
-  testedAgainst: staging (licensing 0.36.0)
+  testedAgainst: staging (licensing 0.36.0 for run 4; 0.37.1 for run 8)
 constraints:
   apiReplicas: 1
   deploymentSlots:
@@ -34,11 +34,15 @@ verification:
   # Every item reruns on this set before it is marked passed. Final QA, 2026-11-27, bundle
   # 6562072 (API 0.37.0, SPA 0.36.0, the realm password policy), staging licensing 0.36.0:
   # QA run 4 (enrolled) upgraded 0.36.0 -> 0.37.0 and passed the journey, renewal, down/up
-  # and secret rotation. A fresh install, enrolled while running, also proves the realm's
-  # password policy (imported on first start only); it needs a free staging slot.
-  cleanInstall: pending
-  enrollmentWhileRunning: pending
-  customerJourney: passed-2026-11-27
+  # and secret rotation. 2026-12-10, bundle 965eb0f (main), staging licensing 0.37.1: QA run 8,
+  # a fresh install, reached SETUP, was enrolled while running and applied the credential
+  # without a restart, then passed the journey (13/13). Keycloak's reset page refused a
+  # 9-character password ("Invalid password: minimum length 12"), so the realm's password
+  # policy is imported on first start. Its stack smoke passed except the leak scan, which
+  # matched the S3 access key ID in SeaweedFS's start-up log (not the secret key).
+  cleanInstall: passed-2026-12-10
+  enrollmentWhileRunning: passed-2026-12-10
+  customerJourney: passed-2026-12-10 # also passed-2026-11-27 on run 4
   credentialRenewal: passed-2026-11-27
   upgradeIdentityPersistence: passed-2026-11-27 # 0.36.0 -> 0.37.0
   secretRotation: passed-2026-11-27 # Keycloak regenerate + new S3 keys: old ones refused, journey 13/13

@@ -27,6 +27,16 @@ server {
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
 
+    # Refuse a raw path that nginx and Keycloak would read differently. nginx decodes %2F and
+    # resolves dot segments before it matches a location below, but proxy_pass forwards the
+    # path as the client sent it, and Keycloak keeps %2F encoded. A path like
+    # /realms/master/..%2Fcasepack%2Fx%2Fy/../ would pass the casepack location and reach the
+    # master realm. Keycloak 26.8.2 refuses such paths itself ("Request path not normalized");
+    # this is defence in depth (re-review 2026-12-10, R-B-1). Browsers never send these.
+    if ($request_uri ~* "^[^?]*(%2f|%5c|%2e|%25|;|/\.\.?(/|$))") {
+        return 400;
+    }
+
     location /realms/casepack/ {
         proxy_pass $keycloak_upstream;
     }

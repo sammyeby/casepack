@@ -2,7 +2,7 @@ schemaVersion: 1
 status: preview
 profile: compose-podman-single-api
 releases:
-  casepackApi: 0.37.0
+  casepackApi: 0.37.2
   casepackSpa: 0.36.0
   connectedProtocol: v1
 # The images this bundle runs. Keycloak 26.8.2 and PostgreSQL 17.12 are sammyeby/images
@@ -11,7 +11,7 @@ releases:
 # (Chromium; no fixed release yet; internal only). Keycloak has 8 high in Debian 13
 # libexpat and libuuid with no fix released.
 images:
-  - ghcr.io/sammyeby/casepack-api:0.37.0
+  - ghcr.io/sammyeby/casepack-api:0.37.2
   - ghcr.io/sammyeby/casepack-spa:0.36.0
   - ghcr.io/sammyeby/keycloak:26.8.2-optimized
   - ghcr.io/sammyeby/keycloak-themes:0.5.0
@@ -21,7 +21,7 @@ images:
   - gotenberg/gotenberg:8-chromium
   - docker.io/curlimages/curl:8.23.0
 licensing:
-  testedAgainst: staging (licensing 0.36.0 for run 4; 0.37.1 for run 8)
+  testedAgainst: staging (licensing 0.36.0 for run 4; 0.37.1, then 0.37.2, for run 8)
 constraints:
   apiReplicas: 1
   deploymentSlots:
@@ -30,6 +30,9 @@ constraints:
   stateOwner: casepack-api
   statePath: /var/lib/casepack/licensing
   smtpRequiredForInvitations: true
+  # Before 28.0, hosts on the same L2 segment reach ports published to 127.0.0.1, such as
+  # Keycloak's admin port (re-review 2026-12-10, R-B-2).
+  dockerEngineMin: "28.0"
 verification:
   # Every item reruns on this set before it is marked passed. Final QA, 2026-11-27, bundle
   # 6562072 (API 0.37.0, SPA 0.36.0, the realm password policy), staging licensing 0.36.0:
@@ -40,13 +43,21 @@ verification:
   # 9-character password ("Invalid password: minimum length 12"), so the realm's password
   # policy is imported on first start. Its stack smoke passed except the leak scan, which
   # matched the S3 access key ID in SeaweedFS's start-up log (not the secret key).
+  # 2026-12-11, this branch (API 0.37.2, the re-review edge fixes), staging licensing 0.37.2:
+  # run 8 upgraded 0.37.0 -> 0.37.2 by the runbook. API 0.37.1 must not be installed on an
+  # enrolled install: its image ran as 101:102 and couldn't open the licensing state (0.37.2
+  # pins 100:101). Journey 13/13, renewal 1 -> 2 without a restart, down/up keeps the data, the
+  # edge refuses master, admin and ambiguous raw paths (404, 404, 400, 400, 400), a 50 MB form
+  # PUT with a fake token gets 401 at once, the edge log has no query strings, and the leak scan
+  # finds 0. The smoke's stop-line check trips on SeaweedFS 4.55 start-up messages (STS signing
+  # key, filer lock); that's for the owner to decide.
   cleanInstall: passed-2026-12-10
   enrollmentWhileRunning: passed-2026-12-10
-  customerJourney: passed-2026-12-10 # also passed-2026-11-27 on run 4
-  credentialRenewal: passed-2026-11-27
-  upgradeIdentityPersistence: passed-2026-11-27 # 0.36.0 -> 0.37.0
-  secretRotation: passed-2026-11-27 # Keycloak regenerate + new S3 keys: old ones refused, journey 13/13
-  downUpKeepsData: passed-2026-11-27
+  customerJourney: passed-2026-12-11
+  credentialRenewal: passed-2026-12-11
+  upgradeIdentityPersistence: passed-2026-12-11 # 0.37.0 -> 0.37.2, same installation
+  secretRotation: passed-2026-11-27 # on API 0.37.0; not rerun on 0.37.2 (this set doesn't touch it)
+  downUpKeepsData: passed-2026-12-11
   ownDomainWithTls: pending
   backupRestoreReconciliation: pending
   rollback: pending

@@ -53,14 +53,21 @@ CasePack is a multi-tenant incident management, documentation and evidence platf
 
 Follow the [Self-Host Runbook](https://docs.casepack.app/self-host-runbook/): configuration, start-up,
 enrollment, first sign-in, renewal and upgrades, step by step. This is a
-design-partner preview: Docker Engine 24+ with Compose v2 or Podman Compose,
+design-partner preview: Docker Engine 28+ with Compose v2 or Podman Compose,
 one API replica, one short-lived enrollment code per deployment slot, and
 durable encrypted backups. The runbook lists what isn't validated yet, such as
 your own domain with TLS, restore and rollback.
 
 **Plain HTTP for now.** Run the bundle only on a network you trust until TLS is
-supported. Keycloak refuses HTTP sign-in from public client addresses
-(`sslRequired: external`).
+supported. Keycloak is set to refuse HTTP sign-in from public client addresses
+(`sslRequired: external`), but don't rely on it: behind Docker Desktop, rootless
+Podman or Docker's userland proxy, Keycloak sees a private gateway address for
+every client.
+
+**Docker Engine 28 or later.** Before 28.0, hosts on the same network segment can
+reach ports published only to `127.0.0.1`, such as the Keycloak admin console on
+`8082`, by routing to the container's address
+([moby/moby#45610](https://github.com/moby/moby/issues/45610)).
 
 **What's reachable from the network:** the SPA (`3000`), the API (`8080`), the
 S3 gateway for evidence uploads (`8333`), and sign-in on `8081`, where

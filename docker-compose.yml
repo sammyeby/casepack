@@ -1,7 +1,8 @@
 # CasePack — self-host Docker Compose stack (design-partner preview).
 # Install steps: https://docs.casepack.app/self-host-runbook/
 #
-# Plain HTTP: run it only on a network you trust until TLS is supported.
+# Plain HTTP: browsers can sign in only on this machine (localhost). For your team's PCs,
+# add the HTTPS setup: docker-compose.https.yml.
 #
 # Default URLs:
 #   API:      http://localhost:8080
@@ -139,6 +140,9 @@ services:
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
       # The entrypoint renders the template into /tmp, which uid 101 can write.
       NGINX_ENVSUBST_OUTPUT_DIR: /tmp
+      # nginx variables, written into the template ($$ is a literal $ here).
+      EDGE_FORWARDED_FOR: "$$remote_addr"
+      EDGE_FORWARDED_PROTO: "$$scheme"
     volumes:
       - ./keycloak/edge-nginx.conf:/etc/nginx/nginx.conf:ro
       - ./keycloak/edge-nginx.conf.template:/etc/nginx/templates/default.conf.template:ro

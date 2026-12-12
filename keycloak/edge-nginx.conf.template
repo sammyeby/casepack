@@ -22,10 +22,12 @@ server {
     proxy_buffer_size 16k;
     proxy_buffers 8 16k;
 
-    # Replace, not append: a client can't choose the address Keycloak records.
+    # Replace, not append: a client can't choose the address Keycloak records. By default the
+    # client's own address and scheme. Behind the HTTPS setup's TLS front, which alone can reach
+    # the edge then, the front's X-Forwarded-For and https (docker-compose.https.yml).
     proxy_set_header Host $http_host;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For ${EDGE_FORWARDED_FOR};
+    proxy_set_header X-Forwarded-Proto ${EDGE_FORWARDED_PROTO};
 
     # Refuse a raw path that nginx and Keycloak would read differently. nginx decodes %2F and
     # resolves dot segments before it matches a location below, but proxy_pass forwards the

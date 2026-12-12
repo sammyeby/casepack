@@ -58,18 +58,24 @@ one API replica, one short-lived enrollment code per deployment slot, and
 durable encrypted backups. The runbook lists what isn't validated yet, such as
 your own domain with TLS, restore and rollback.
 
-**Plain HTTP for now.** Run the bundle only on a network you trust until TLS is
-supported. Keycloak is set to refuse HTTP sign-in from public client addresses
-(`sslRequired: external`), but don't rely on it: behind Docker Desktop, rootless
-Podman or Docker's userland proxy, Keycloak sees a private gateway address for
-every client.
+**HTTPS for your team.** By default the bundle serves plain HTTP, and browsers
+can then sign in only on the server itself (`localhost`): sign-in uses PKCE,
+which browsers allow only over HTTPS or on localhost. To serve your team's PCs,
+use the HTTPS setup, `docker-compose.https.yml`: one DNS name, your certificate,
+and a TLS front that is then the only thing published. Set `CASEPACK_HOSTNAME`
+and `COMPOSE_FILE` in `.env` and put the certificate in `tls/` before the first
+start (see `.env.example` and `tls/README.md`).
+
+**What's reachable with the HTTPS setup:** CasePack on `443`, the API on `8443`,
+sign-in on `8444` (only the `casepack` realm) and evidence uploads on `8445`,
+all through the TLS front. The other services publish no ports.
 
 **Docker Engine 28 or later.** Before 28.0, hosts on the same network segment can
 reach ports published only to `127.0.0.1`, such as the Keycloak admin console on
 `8082`, by routing to the container's address
 ([moby/moby#45610](https://github.com/moby/moby/issues/45610)).
 
-**What's reachable from the network:** the SPA (`3000`), the API (`8080`), the
+**What's reachable over plain HTTP:** the SPA (`3000`), the API (`8080`), the
 S3 gateway for evidence uploads (`8333`), and sign-in on `8081`, where
 `keycloak-edge` passes only the `casepack` realm. PostgreSQL isn't published.
 The Keycloak admin console listens on `127.0.0.1:8082` only. From another

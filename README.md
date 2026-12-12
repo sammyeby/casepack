@@ -70,6 +70,11 @@ start (see `.env.example` and `tls/README.md`).
 sign-in on `8444` (only the `casepack` realm) and evidence uploads on `8445`,
 all through the TLS front. The other services publish no ports.
 
+**Pinned images.** The infrastructure images (PostgreSQL, Keycloak and its theme,
+nginx, SeaweedFS, Gotenberg, curl) are pinned by digest, so every install runs the
+exact images a release was verified with. `compatibility.yaml` lists every image
+with its digest, CasePack's own included.
+
 **Docker Engine 28 or later.** Before 28.0, hosts on the same network segment can
 reach ports published only to `127.0.0.1`, such as the Keycloak admin console on
 `8082`, by routing to the container's address

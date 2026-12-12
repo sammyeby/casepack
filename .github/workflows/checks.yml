@@ -1,0 +1,29 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: activate.sh passes the code on stdin
+        run: bash tests/activate-test.sh
+
+      - name: Images are pinned by digest
+        run: bash tests/images-pinned-test.sh
+
+      - name: Compose files are valid (HTTP and HTTPS)
+        run: |
+          cp .env.example .env
+          # Fill the settings .env.example leaves blank with placeholders.
+          sed -i -E 's/^([A-Z0-9_]+)=[[:space:]]*(#.*)?$/\1=placeholder/' .env
+          docker compose -f docker-compose.yml config -q
+          CASEPACK_HOSTNAME=casepack.example.com docker compose -f docker-compose.yml -f docker-compose.https.yml config -q

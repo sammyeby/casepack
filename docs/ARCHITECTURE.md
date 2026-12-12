@@ -162,8 +162,8 @@ If `S3_PUBLIC_ENDPOINT` is blank, the API signs presigned URLs with `S3_ENDPOINT
 
 The production `docker-compose.yml` enforces required secrets using the `${VAR:?message}` syntax. No credentials are hardcoded — they must be set in `.env`.
 
-Environment-file preparation and secret-generation steps remain in the private
-design-partner runbook until the deployment canary and security review pass.
+Environment-file preparation and secret generation are in the
+[Self-Host Runbook](https://docs.casepack.app/self-host-runbook/).
 
 ### Helm (Kubernetes)
 

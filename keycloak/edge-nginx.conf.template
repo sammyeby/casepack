@@ -32,7 +32,7 @@ server {
     # path as the client sent it, and Keycloak keeps %2F encoded. A path like
     # /realms/master/..%2Fcasepack%2Fx%2Fy/../ would pass the casepack location and reach the
     # master realm. Keycloak 26.8.2 refuses such paths itself ("Request path not normalized");
-    # this is defence in depth (re-review 2026-12-10, R-B-1). Browsers never send these.
+    # this is defence in depth. Browsers never send these.
     if ($request_uri ~* "^[^?]*(%2f|%5c|%2e|%25|;|/\.\.?(/|$))") {
         return 400;
     }

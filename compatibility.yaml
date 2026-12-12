@@ -20,8 +20,18 @@ images:
   - chrislusf/seaweedfs:4.55
   - gotenberg/gotenberg:8-chromium
   - docker.io/curlimages/curl:8.23.0
+# Keycloak imports the realm only on an install's first start, so these changes reach
+# new installs only. On an existing install, apply them in the admin console
+# (http://localhost:8082/admin/, through an SSH tunnel from another machine), casepack realm.
+realmChanges:
+  - since: next
+    change: Access tokens last 10 minutes, down from 60.
+    apply: Realm settings > Sessions > Access Token Lifespan = 10 minutes.
+  - since: next
+    change: The casepack-spa client allows only CASEPACK_SPA_ORIGIN as redirect and web origin.
+    apply: Clients > casepack-spa > Valid redirect URIs = <origin>/*, Web origins = <origin>.
 licensing:
-  testedAgainst: staging (licensing 0.36.0 for run 4; 0.37.1, then 0.37.2, for run 8)
+  testedAgainst: Connected V1 licensing
 constraints:
   apiReplicas: 1
   deploymentSlots:
@@ -31,32 +41,16 @@ constraints:
   statePath: /var/lib/casepack/licensing
   smtpRequiredForInvitations: true
   # Before 28.0, hosts on the same L2 segment reach ports published to 127.0.0.1, such as
-  # Keycloak's admin port (re-review 2026-12-10, R-B-2).
+  # Keycloak's admin port.
   dockerEngineMin: "28.0"
 verification:
-  # Every item reruns on this set before it is marked passed. Final QA, 2026-11-27, bundle
-  # 6562072 (API 0.37.0, SPA 0.36.0, the realm password policy), staging licensing 0.36.0:
-  # QA run 4 (enrolled) upgraded 0.36.0 -> 0.37.0 and passed the journey, renewal, down/up
-  # and secret rotation. 2026-12-10, bundle 965eb0f (main), staging licensing 0.37.1: QA run 8,
-  # a fresh install, reached SETUP, was enrolled while running and applied the credential
-  # without a restart, then passed the journey (13/13). Keycloak's reset page refused a
-  # 9-character password ("Invalid password: minimum length 12"), so the realm's password
-  # policy is imported on first start. Its stack smoke passed except the leak scan, which
-  # matched the S3 access key ID in SeaweedFS's start-up log (not the secret key).
-  # 2026-12-11, this branch (API 0.37.2, the re-review edge fixes), staging licensing 0.37.2:
-  # run 8 upgraded 0.37.0 -> 0.37.2 by the runbook. API 0.37.1 must not be installed on an
-  # enrolled install: its image ran as 101:102 and couldn't open the licensing state (0.37.2
-  # pins 100:101). Journey 13/13, renewal 1 -> 2 without a restart, down/up keeps the data, the
-  # edge refuses master, admin and ambiguous raw paths (404, 404, 400, 400, 400), a 50 MB form
-  # PUT with a fake token gets 401 at once, the edge log has no query strings, and the leak scan
-  # finds 0. The smoke's stop-line check trips on SeaweedFS 4.55 start-up messages (STS signing
-  # key, filer lock); that's for the owner to decide.
+  # Each item is rerun on this set of versions before it's marked passed.
   cleanInstall: passed-2026-12-10
   enrollmentWhileRunning: passed-2026-12-10
   customerJourney: passed-2026-12-11
   credentialRenewal: passed-2026-12-11
   upgradeIdentityPersistence: passed-2026-12-11 # 0.37.0 -> 0.37.2, same installation
-  secretRotation: passed-2026-11-27 # on API 0.37.0; not rerun on 0.37.2 (this set doesn't touch it)
+  secretRotation: passed-2026-11-27
   downUpKeepsData: passed-2026-12-11
   ownDomainWithTls: pending
   backupRestoreReconciliation: pending

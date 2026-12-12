@@ -6,7 +6,8 @@ set -euo pipefail
 usage() {
   printf '%s\n' \
     "Usage: ./activate.sh [--code-file PATH]" \
-    "The enrollment code is read from a protected file or hidden container prompt." \
+    "Without --code-file, paste the code at the hidden prompt. With it, the file must be" \
+    "readable by you only (chmod 600); the code is passed on stdin, never as an argument." \
     "It is never accepted as a positional command argument."
 }
 
@@ -44,14 +45,20 @@ else
 fi
 
 if [[ -n "$CODE_FILE" ]]; then
-  if [[ ! -f "$CODE_FILE" ]]; then
-    printf 'Error: enrollment code file does not exist.\n' >&2
+  if [[ ! -f "$CODE_FILE" || -L "$CODE_FILE" ]]; then
+    printf 'Error: enrollment code file does not exist or is a symlink.\n' >&2
     exit 1
   fi
-  ABSOLUTE_CODE_FILE="$(cd "$(dirname "$CODE_FILE")" && pwd)/$(basename "$CODE_FILE")"
-  "${COMPOSE[@]}" run --rm --no-deps \
-    -v "${ABSOLUTE_CODE_FILE}:/run/secrets/enrollment-code:ro" \
-    api licensectl enroll --code-file /run/secrets/enrollment-code
+  # The same rule licensectl applies: only the file's owner may read it.
+  MODE="$(stat -c '%a' "$CODE_FILE" 2>/dev/null || stat -f '%Lp' "$CODE_FILE")"
+  if (( (8#$MODE & 8#077) != 0 )); then
+    printf 'Error: the enrollment code file must be readable by you only: chmod 600 %s\n' "$CODE_FILE" >&2
+    exit 1
+  fi
+  # The code goes to licensectl on stdin. A bind-mounted file would be read inside the
+  # container as uid 100, which can't read an operator's 0600 file on Linux (re-review
+  # 2026-12-12, S-4). With -T there's no terminal, so licensectl reads one line from stdin.
+  "${COMPOSE[@]}" run --rm --no-deps -T api licensectl enroll < "$CODE_FILE"
 else
   "${COMPOSE[@]}" run --rm --no-deps api licensectl enroll
 fi

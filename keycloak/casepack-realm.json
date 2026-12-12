@@ -18,7 +18,7 @@
   "quickLoginCheckMilliSeconds": 1000,
   "maxDeltaTimeSeconds": 43200,
   "failureFactor": 5,
-  "accessTokenLifespan": 3600,
+  "accessTokenLifespan": 600,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,
   "smtpServer": {
@@ -64,10 +64,10 @@
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "redirectUris": [
-        "http://localhost:3000/*"
+        "${CASEPACK_SPA_ORIGIN}/*"
       ],
       "webOrigins": [
-        "http://localhost:3000"
+        "${CASEPACK_SPA_ORIGIN}"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"

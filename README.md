@@ -76,8 +76,17 @@ The Keycloak admin console listens on `127.0.0.1:8082` only. From another
 machine, use an SSH tunnel: `ssh -L 8082:localhost:8082 <server>`, then open
 `http://localhost:8082/admin/`.
 
-Enrollment reads the code from a protected prompt or owner-readable file; it is
-never accepted as a command-line value or stored in `.env`.
+Enrollment reads the code from a hidden prompt (`./activate.sh`, then paste it)
+or from a file only you can read (`./activate.sh --code-file PATH`, mode 600),
+which it passes to the container on stdin. The code is never accepted as a
+command-line value or stored in `.env`.
+
+**Set realm-related values before the first start.** Keycloak imports the
+`casepack` realm once, on its first start: the SMTP settings, the service-account
+secret, `CASEPACK_SPA_ORIGIN`, the token lifetimes and the password policy. Later
+changes to `.env` or to the realm file don't reach an existing install. When a
+release changes the realm, `compatibility.yaml` lists it under `realmChanges` with
+the console steps to apply it by hand.
 
 The API image creates and exclusively owns the durable installation ID,
 Ed25519 key, state checksum, and current credential in the `licensing-state`
@@ -108,11 +117,13 @@ preview does not claim air-gapped operation.
 
 | Variable | Required | Description |
 |---|---|---|
-| `DB_PASS` | Yes | PostgreSQL password |
+| `DB_PASS` | Yes | PostgreSQL superuser password (backups and maintenance) |
+| `DB_APP_PASS` | Yes | Password of the API's own database role (`DB_APP_USER`, default `casepack_app`), created on the first start; generate it (`openssl rand -hex 32`). The API doesn't connect as the superuser |
+| `CASEPACK_SPA_ORIGIN` | No | The address browsers open CasePack at (default `http://localhost:3000`); Keycloak allows sign-in redirects to it only. Set it before the first start |
 | `KC_DB_PASS` | Yes | Keycloak database password |
 | `KC_ADMIN_PASS` | Yes | Keycloak admin password |
 | `KEYCLOAK_ADMIN_PORT` / `KEYCLOAK_ADMIN_URL` | No | Admin console port on `127.0.0.1` and its URL (default: `8082`, `http://localhost:8082`) |
-| `CASEPACK_API_VERSION` | No | API image tag (default: `0.37.0`) |
+| `CASEPACK_API_VERSION` | No | API image tag (default: the version in `.env.example`) |
 | `CORS_ORIGINS` | No | Allowed CORS origins (default: `http://localhost:3000`) |
 | `CASEPACK_RATE_LIMIT_GLOBAL` | No | API requests per minute per client IP (default: `1200`; all users behind one NAT or proxy share it) |
 | `OIDC_ISSUER_URI` | No | Override for external Keycloak |

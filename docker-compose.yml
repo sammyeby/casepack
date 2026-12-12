@@ -310,9 +310,10 @@ services:
     ports:
       - "${SPA_PORT:-3000}:8080"
     tmpfs:
+      # Docker mounts a tmpfs other than /tmp as root, mode 755; nginx (uid 101) writes here.
       - /tmp
-      - /var/cache/nginx
-      - /run
+      - /var/cache/nginx:mode=1777
+      - /run:mode=1777
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]

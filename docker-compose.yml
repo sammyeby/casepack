@@ -67,7 +67,10 @@ services:
       - keycloak-themes:/target
     security_opt:
       - no-new-privileges:true
+    # Runs as root, and the volume may belong to Keycloak's user (Docker copies the owner of
+    # /opt/keycloak/themes), so it keeps only the capability to write there.
     cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
     logging: *logging
     mem_limit: 64m
 

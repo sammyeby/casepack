@@ -1,0 +1,74 @@
+# TLS front for docker-compose.https.yml (re-review 2026-12-12, R-B-5).
+#
+# Browsers sign in only over HTTPS or on localhost (PKCE needs crypto.subtle, which browsers
+# provide only in secure contexts), so access from other machines goes through this front. It
+# terminates TLS with the operator's certificate on one hostname and passes plain HTTP to the
+# services on the Compose network, which publish no ports in this mode.
+#
+# A template: the image's entrypoint fills in NGINX_LOCAL_RESOLVERS. Upstreams are resolved per
+# request, so a recreated container's new address is picked up. proxy_pass with a variable and
+# no URI forwards the request URI exactly as sent, which S3 signatures and the edge's raw-path
+# check rely on.
+
+ssl_certificate     /etc/casepack/tls/fullchain.pem;
+ssl_certificate_key /etc/casepack/tls/privkey.pem;
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_prefer_server_ciphers off;
+ssl_session_timeout 1d;
+server_tokens off;
+
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+proxy_connect_timeout 5s;
+proxy_http_version 1.1;
+
+# Replace, not append: a client can't choose the address or scheme the services see.
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Proto https;
+
+# CasePack (the SPA).
+server {
+    listen 8443 ssl;
+    client_max_body_size 1m;
+    location / {
+        set $upstream http://spa:8080;
+        proxy_pass $upstream;
+    }
+}
+
+# The API.
+server {
+    listen 8444 ssl;
+    client_max_body_size 16m;
+    proxy_read_timeout 120s;
+    location / {
+        set $upstream http://api:8080;
+        proxy_pass $upstream;
+    }
+}
+
+# Sign-in: through keycloak-edge, which passes only the casepack realm and theme resources.
+server {
+    listen 8445 ssl;
+    client_max_body_size 1m;
+    # Keycloak's sign-in responses carry large cookies.
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+    location / {
+        set $upstream http://keycloak-edge:8080;
+        proxy_pass $upstream;
+    }
+}
+
+# Evidence uploads and downloads (S3). Streamed, not buffered; the API refuses objects over
+# its 100 MB limit when the upload is finalized.
+server {
+    listen 8446 ssl;
+    client_max_body_size 101m;
+    proxy_request_buffering off;
+    proxy_buffering off;
+    location / {
+        set $upstream http://seaweedfs:8333;
+        proxy_pass $upstream;
+    }
+}

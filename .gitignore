@@ -123,3 +123,4 @@ casepack_umbrella_repo_agent_prompt.txt
 
 .agents/
 AGENTS.md
+tls/*.pem

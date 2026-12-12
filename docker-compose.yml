@@ -1,7 +1,8 @@
 # CasePack — self-host Docker Compose stack (design-partner preview).
 # Install steps: https://docs.casepack.app/self-host-runbook/
 #
-# Plain HTTP: run it only on a network you trust until TLS is supported.
+# Plain HTTP: browsers can sign in only on this machine (localhost). For your team's PCs,
+# add the HTTPS setup: docker-compose.https.yml.
 #
 # Default URLs:
 #   API:      http://localhost:8080

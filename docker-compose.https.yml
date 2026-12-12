@@ -5,6 +5,8 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 #   (Podman: podman compose -f docker-compose.yml -f docker-compose.podman.yml -f docker-compose.https.yml ...)
+# Simpler: set COMPOSE_FILE in .env (see .env.example), and every docker compose command,
+# activate.sh's too, uses this file.
 #
 # Before the first start:
 #   1. Set CASEPACK_HOSTNAME in .env to the DNS name your team will use, e.g. casepack.example.com.

@@ -11,6 +11,15 @@
 #   SeaweedFS: http://localhost:8333 (S3 gateway)
 #   PostgreSQL, Gotenberg: internal only (not published to the host)
 
+# Shared defaults (re-review 2026-12-12, B-11): rotated logs, so a long-running server
+# doesn't fill its disk, no privilege escalation, and no Linux capabilities unless a
+# service needs one.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   # ── PostgreSQL ──────────────────────────────────────────────────
@@ -23,6 +32,9 @@ services:
       POSTGRES_DB: ${DB_NAME:-casepack}
       POSTGRES_USER: ${DB_USER:-casepack}
       POSTGRES_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
+      # The API's own role, created on first start (keycloak/init-casepack-app-role.sh).
+      DB_APP_USER: ${DB_APP_USER:-casepack_app}
+      DB_APP_PASS: ${DB_APP_PASS:?Set DB_APP_PASS in .env (generate it; see .env.example)}
       KC_DB_NAME: ${KC_DB_NAME:-keycloak}
       KC_DB_USER: ${KC_DB_USER:-keycloak}
       KC_DB_PASS: ${KC_DB_PASS:?Set KC_DB_PASS in .env}
@@ -30,8 +42,15 @@ services:
       # The image keeps its cluster at PGDATA=/var/lib/postgresql/pgdata.
       - pgdata:/var/lib/postgresql/pgdata
       - ./keycloak/init-keycloak-db.sh:/docker-entrypoint-initdb.d/init-keycloak-db.sh:ro
+      # Named to run after init-keycloak-db.sh, so it can close Keycloak's database too.
+      - ./keycloak/init-casepack-app-role.sh:/docker-entrypoint-initdb.d/zz-casepack-app-role.sh:ro
     security_opt:
       - no-new-privileges:true
+    # SamSoft's image already runs as postgres (uid 1001), so it needs no capabilities.
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 2g
+    pids_limit: 512
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-casepack}"]
       interval: 5s
@@ -47,6 +66,12 @@ services:
       - keycloak-themes:/target
     security_opt:
       - no-new-privileges:true
+    # Runs as root, and the volume may belong to Keycloak's user (Docker copies the owner of
+    # /opt/keycloak/themes), so it keeps only the capability to write there.
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    logging: *logging
+    mem_limit: 64m
 
   keycloak:
     image: ghcr.io/sammyeby/keycloak:26.8.2-optimized
@@ -63,6 +88,9 @@ services:
       KC_DB_PASSWORD: ${KC_DB_PASS:?Set KC_DB_PASS in .env}
       KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-http://localhost:8081}
       KC_HOSTNAME_ADMIN: ${KEYCLOAK_ADMIN_URL:-http://localhost:8082}
+      # The SPA's address, which the realm import allows as its only redirect and web origin
+      # (first start only; re-review 2026-12-12, R-B-5). Never a wildcard.
+      CASEPACK_SPA_ORIGIN: ${CASEPACK_SPA_ORIGIN:-http://localhost:3000}
       # The realm import sets the casepack-user-manager client's secret from this (first start only).
       CASEPACK_KEYCLOAK_SA_CLIENT_SECRET: ${CASEPACK_KEYCLOAK_SA_CLIENT_SECRET:?Set CASEPACK_KEYCLOAK_SA_CLIENT_SECRET in .env (generate it; see .env.example)}
       KC_HTTP_ENABLED: "true"
@@ -86,6 +114,10 @@ services:
       - keycloak-themes:/opt/keycloak/themes:ro
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 1536m
+    pids_limit: 1024
     depends_on:
       postgres:
         condition: service_healthy
@@ -107,6 +139,9 @@ services:
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
       # The entrypoint renders the template into /tmp, which uid 101 can write.
       NGINX_ENVSUBST_OUTPUT_DIR: /tmp
+      # nginx variables, written into the template ($$ is a literal $ here).
+      EDGE_FORWARDED_FOR: "$$remote_addr"
+      EDGE_FORWARDED_PROTO: "$$scheme"
     volumes:
       - ./keycloak/edge-nginx.conf:/etc/nginx/nginx.conf:ro
       - ./keycloak/edge-nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
@@ -115,6 +150,10 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 128m
+    pids_limit: 256
     depends_on:
       keycloak:
         condition: service_started
@@ -130,6 +169,11 @@ services:
       - -ec
       - until curl -fsS http://keycloak:8080/realms/casepack/.well-known/openid-configuration >/dev/null; do echo 'Waiting for Keycloak...'; sleep 2; done
     command: []
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 64m
     depends_on:
       keycloak:
         condition: service_started
@@ -148,6 +192,12 @@ services:
       - seaweeddata:/data
     security_opt:
       - no-new-privileges:true
+    # The entrypoint starts as root, gives /data to its seaweed user and switches to it.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    logging: *logging
+    mem_limit: 1g
+    pids_limit: 512
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://$$(hostname -i):9333/cluster/status >/dev/null || exit 1"]
       interval: 10s
@@ -170,6 +220,10 @@ services:
       WEBHOOK_DISABLE: "true"
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 2g
+    pids_limit: 1024
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:3000/health"]
       interval: 10s
@@ -190,11 +244,16 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 1g
+    pids_limit: 512
     environment:
       SERVER_PORT: "8080"
       DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-casepack}
-      DB_USER: ${DB_USER:-casepack}
-      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
+      # The API's own role, not the PostgreSQL superuser (re-review 2026-12-12, B-6).
+      DB_USER: ${DB_APP_USER:-casepack_app}
+      DB_PASS: ${DB_APP_PASS:?Set DB_APP_PASS in .env (generate it; see .env.example)}
       OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8081/realms/casepack}
       OIDC_JWK_SET_URI: ${OIDC_JWK_SET_URI:-http://keycloak:8080/realms/casepack/protocol/openid-connect/certs}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://seaweedfs:8333}
@@ -247,15 +306,22 @@ services:
   # ── CasePack SPA ────────────────────────────────────────────────
   spa:
     image: ghcr.io/sammyeby/casepack-spa:${CASEPACK_SPA_VERSION:-0.36.0}
+    # nginx's own user. The image's html directory belongs to it, and the server listens on 8080.
+    user: "101:101"
     restart: unless-stopped
     ports:
       - "${SPA_PORT:-3000}:8080"
     tmpfs:
+      # Docker mounts a tmpfs other than /tmp as root, mode 755; nginx (uid 101) writes here.
       - /tmp
-      - /var/cache/nginx
-      - /run
+      - /var/cache/nginx:mode=1777
+      - /run:mode=1777
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 256m
+    pids_limit: 256
     environment:
       CASEPACK_API_BASE_URL: ${API_URL:-http://localhost:8080}
       CASEPACK_OIDC_AUTHORITY: ${OIDC_AUTHORITY:-http://localhost:8081/realms/casepack}

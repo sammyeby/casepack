@@ -20,6 +20,17 @@ images:
   - chrislusf/seaweedfs:4.55
   - gotenberg/gotenberg:8-chromium
   - docker.io/curlimages/curl:8.23.0
+# Keycloak imports the realm only on an install's first start, so these changes reach
+# new installs only. On an existing install, apply them in the admin console
+# (http://localhost:8082/admin/, through an SSH tunnel from another machine), casepack realm
+# (re-review 2026-12-12, R-B-9).
+realmChanges:
+  - since: next
+    change: Access tokens last 10 minutes, down from 60 (B-13).
+    apply: Realm settings > Sessions > Access Token Lifespan = 10 minutes.
+  - since: next
+    change: The casepack-spa client allows only CASEPACK_SPA_ORIGIN as redirect and web origin (R-B-5).
+    apply: Clients > casepack-spa > Valid redirect URIs = <origin>/*, Web origins = <origin>.
 licensing:
   testedAgainst: staging (licensing 0.36.0 for run 4; 0.37.1, then 0.37.2, for run 8)
 constraints:

@@ -1,0 +1,131 @@
+# CasePack over HTTPS, for access from other machines (re-review 2026-12-12, R-B-5).
+#
+# Browsers sign in only over HTTPS or on localhost, so to use CasePack from your team's PCs, run
+# it behind this TLS front, with your own DNS name and certificate:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#   (Podman: podman compose -f docker-compose.yml -f docker-compose.podman.yml -f docker-compose.https.yml ...)
+#
+# Before the first start:
+#   1. Set CASEPACK_HOSTNAME in .env to the DNS name your team will use, e.g. casepack.example.com.
+#   2. Put the certificate for that name in ./tls/: fullchain.pem and privkey.pem (tls/README.md).
+#   3. Start. Keycloak imports the realm, with the sign-in origin, only on its first start.
+#
+# Addresses (one hostname, one certificate):
+#   CasePack:          https://HOST            (HTTPS_SPA_PORT, default 443)
+#   API:               https://HOST:8443       (HTTPS_API_PORT)
+#   Sign-in:           https://HOST:8444       (HTTPS_SIGNIN_PORT; only the casepack realm)
+#   Evidence uploads:  https://HOST:8445       (HTTPS_S3_PORT)
+#   Keycloak admin console: http://localhost:8082/admin/ on the server only, as before.
+# If CasePack isn't on 443, set HTTPS_SPA_ORIGIN=https://HOST:PORT too.
+#
+# Only the TLS front publishes ports. The SPA, the API, the sign-in edge and S3 are reachable on
+# the Compose network only, so every browser request goes through TLS.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+
+  # Copies the operator's certificate and key into a volume the TLS front (uid 101) can read.
+  # A key bind-mounted straight from the host, mode 600, would be unreadable to it on Linux.
+  # After renewing the certificate: run --rm tls-certs, then restart tls-front.
+  tls-certs:
+    image: docker.io/library/nginx:1.30.8-alpine
+    restart: "no"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        test -s /src/fullchain.pem || { echo "tls/fullchain.pem is missing (see tls/README.md)"; exit 1; }
+        test -s /src/privkey.pem || { echo "tls/privkey.pem is missing (see tls/README.md)"; exit 1; }
+        cp /src/fullchain.pem /certs/fullchain.pem
+        cp /src/privkey.pem /certs/privkey.pem
+        chown 101:101 /certs/fullchain.pem /certs/privkey.pem
+        chmod 644 /certs/fullchain.pem
+        chmod 600 /certs/privkey.pem
+    volumes:
+      - ./tls:/src:ro
+      - tls-certs:/certs
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    logging: *logging
+    mem_limit: 64m
+
+  tls-front:
+    image: docker.io/library/nginx:1.30.8-alpine
+    user: "101:101"
+    restart: unless-stopped
+    read_only: true
+    ports:
+      - "${HTTPS_SPA_PORT:-443}:8443"
+      - "${HTTPS_API_PORT:-8443}:8444"
+      - "${HTTPS_SIGNIN_PORT:-8444}:8445"
+      - "${HTTPS_S3_PORT:-8445}:8446"
+    environment:
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      NGINX_ENVSUBST_OUTPUT_DIR: /tmp
+    volumes:
+      # The edge's main configuration: everything nginx writes goes to /tmp, and only the rendered
+      # server blocks are included.
+      - ./keycloak/edge-nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./tls/tls-front.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - tls-certs:/etc/casepack/tls:ro
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging: *logging
+    mem_limit: 128m
+    pids_limit: 256
+    depends_on:
+      tls-certs:
+        condition: service_completed_successfully
+      spa:
+        condition: service_started
+      api:
+        condition: service_started
+      keycloak-edge:
+        condition: service_started
+      seaweedfs:
+        condition: service_started
+
+  keycloak:
+    environment:
+      KC_HOSTNAME: https://${CASEPACK_HOSTNAME:?Set CASEPACK_HOSTNAME in .env for the HTTPS setup}:${HTTPS_SIGNIN_PORT:-8444}
+      CASEPACK_SPA_ORIGIN: ${HTTPS_SPA_ORIGIN:-https://${CASEPACK_HOSTNAME}}
+
+  keycloak-edge:
+    ports: !reset []
+    environment:
+      # Only the TLS front reaches the edge in this mode: pass on its client address and https.
+      EDGE_FORWARDED_FOR: "$$http_x_forwarded_for"
+      EDGE_FORWARDED_PROTO: https
+
+  seaweedfs:
+    ports: !reset []
+
+  api:
+    ports: !reset []
+    environment:
+      OIDC_ISSUER_URI: https://${CASEPACK_HOSTNAME}:${HTTPS_SIGNIN_PORT:-8444}/realms/casepack
+      S3_PUBLIC_ENDPOINT: https://${CASEPACK_HOSTNAME}:${HTTPS_S3_PORT:-8445}
+      CASEPACK_CORS_ORIGINS: ${HTTPS_SPA_ORIGIN:-https://${CASEPACK_HOSTNAME}}
+      CASEPACK_KEYCLOAK_SPA_REDIRECT_URI: ${HTTPS_SPA_ORIGIN:-https://${CASEPACK_HOSTNAME}}/auth/callback
+      # Only the TLS front reaches the API in this mode, so its X-Forwarded-For is the client's.
+      FORWARD_HEADERS_STRATEGY: native
+
+  spa:
+    ports: !reset []
+    environment:
+      CASEPACK_API_BASE_URL: https://${CASEPACK_HOSTNAME}:${HTTPS_API_PORT:-8443}
+      CASEPACK_OIDC_AUTHORITY: https://${CASEPACK_HOSTNAME}:${HTTPS_SIGNIN_PORT:-8444}/realms/casepack
+
+volumes:
+  tls-certs:

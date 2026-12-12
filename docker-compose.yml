@@ -46,9 +46,8 @@ services:
       - ./keycloak/init-casepack-app-role.sh:/docker-entrypoint-initdb.d/zz-casepack-app-role.sh:ro
     security_opt:
       - no-new-privileges:true
-    # The entrypoint starts as root, fixes the data directory's owner and switches to postgres.
+    # SamSoft's image already runs as postgres (uid 1001), so it needs no capabilities.
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     logging: *logging
     mem_limit: 2g
     pids_limit: 512

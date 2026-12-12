@@ -190,7 +190,9 @@ services:
       - seaweeddata:/data
     security_opt:
       - no-new-privileges:true
+    # The entrypoint starts as root, gives /data to its seaweed user and switches to it.
     cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     logging: *logging
     mem_limit: 1g
     pids_limit: 512
